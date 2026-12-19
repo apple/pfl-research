@@ -16,7 +16,8 @@ with open('../../VERSION') as f:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
 
 extensions = [
-    'sphinx.ext.autodoc', 'sphinx.ext.todo', 'sphinx.ext.mathjax',
+    'sphinx.ext.autodoc', 'sphinx.ext.linkcode', 'sphinx.ext.todo',
+    'sphinx.ext.mathjax',
     'sphinx.ext.githubpages', 'sphinx_autodoc_typehints',
     'sphinx_last_updated_by_git'
 ]
@@ -35,3 +36,11 @@ templates_path = ['_templates']
 html_theme = 'furo'
 html_static_path = ['_static']
 html_last_updated_fmt = ''
+
+
+def linkcode_resolve(domain, info):
+    if domain != 'py' or not info['module']:
+        return None
+    module_path = info['module'].replace('.', '/')
+    return (f'https://github.com/apple/pfl-research/blob/develop/'
+            f'{module_path}.py')

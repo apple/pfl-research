@@ -143,6 +143,18 @@ class TestArtificialFederatedDataset(unittest.TestCase):
         user_dataset, _ = next(it)
         np.testing.assert_array_equal(self.data, user_dataset.raw_data)
 
+    def test_from_slices_nested_tuples(self):
+        data = ((np.arange(4), np.ones(4)), np.zeros(4))
+        it = ArtificialFederatedDataset.from_slices(
+            data, self.sampler, sample_dataset_len=lambda: 4)
+
+        user_dataset, _ = next(it)
+        np.testing.assert_array_equal(data[0][0],
+                                      user_dataset.raw_data[0][0])
+        np.testing.assert_array_equal(data[0][1],
+                                      user_dataset.raw_data[0][1])
+        np.testing.assert_array_equal(data[1], user_dataset.raw_data[1])
+
     def test_from_slices_create_dataset_fn(self):
 
         create_dataset_fn = lambda data: TabularDataset(features=data[0],

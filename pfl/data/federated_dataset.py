@@ -35,6 +35,17 @@ _NUM_SAMPLES_BATCHED_IN_SUBPROCESS = 25
 _COHORT_TO_CACHE_MULTIPLIER = 5
 
 
+def _index_nested_data(data, indices):
+    if isinstance(data, tuple):
+        return tuple(_index_nested_data(d, indices) for d in data)
+    elif isinstance(data, list):
+        return [_index_nested_data(d, indices) for d in data]
+    elif isinstance(data, dict):
+        return {k: _index_nested_data(d, indices) for k, d in data.items()}
+    else:
+        return data[indices]
+
+
 def _distributed_sampler(sampler, get_seed, rank, world_size):
     while True:
         users_all_workers, seeds_all_workers = [], []
@@ -294,7 +305,9 @@ class ArtificialFederatedDataset(FederatedDatasetBase):
         assert isinstance(data, Iterable)
 
         def make_dataset_fn(indices):
-            user_data = tuple([v[indices] for v in data])
+            user_data = _index_nested_data(data, indices)
+            if isinstance(user_data, list):
+                user_data = tuple(user_data)
             return create_dataset_fn(user_data)
 
         return cls(make_dataset_fn, data_sampler, sample_dataset_len)

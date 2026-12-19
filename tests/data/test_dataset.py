@@ -254,6 +254,24 @@ class TestDataset:
         with pytest.raises(ValueError):
             _ = dataset.split(fraction=0.9, min_train_size=6, min_val_size=6)
 
+    def test_split_val_indices(self, train_kwargs, eval_kwargs, metadata,
+                               user_id):
+        dataset = Dataset(raw_data=(np.zeros((10, 8)), np.arange(10)),
+                          train_kwargs=train_kwargs,
+                          eval_kwargs=eval_kwargs,
+                          metadata=metadata,
+                          user_id=user_id,
+                          val_indices=[2, 5])
+        train_dataset, val_dataset = dataset.split()
+        assert len(train_dataset) == 8
+        assert len(val_dataset) == 2
+        np.testing.assert_array_equal(
+            train_dataset.raw_data[1],
+            np.array([0, 1, 3, 4, 6, 7, 8, 9]))
+        np.testing.assert_array_equal(val_dataset.raw_data[1],
+                                      np.array([2, 5]))
+        _check_kwargs(train_dataset)
+        _check_kwargs(val_dataset)
 
 class TestTabularDataset:
 

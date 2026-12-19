@@ -27,6 +27,15 @@ def _slice_raw_data(data, slice_):
         return data[slice_.start:slice_.stop]
 
 
+def _index_raw_data(data, indices):
+    if isinstance(data, (list, tuple)):
+        return [_index_raw_data(d, indices) for d in data]
+    elif isinstance(data, dict):
+        return {k: _index_raw_data(d, indices) for k, d in data.items()}
+    else:
+        return data[indices]
+
+
 AbstractDatasetType = TypeVar('AbstractDatasetType', bound='AbstractDataset')
 
 
@@ -162,15 +171,11 @@ class Dataset(AbstractDataset):
         A dictionary of any additional evaluation parameters to unpack in the
         evaluation call of the deep learning framework.
     :param val_indices:
-        TODO: rdar://115345691 (enable val_indices feature in user
-          Dataset). this parameter is not actually used right now. Meanwhile,
-          use parameters of ``split`` instead.
-
         A list of datapoint indices specifying which datapoints in
         ``raw_data`` to split into the val partition when calling
         ``split`` on this user dataset. This parameter is optional but useful
-        when you have an explicit set of val datapoints for this user. As
-        noted above, this parameter is currently not used.
+        when you have an explicit set of val datapoints for this user.
+        If specified, the parameters of ``split`` are ignored.
 
         .. note::
 
@@ -259,6 +264,27 @@ class Dataset(AbstractDataset):
             fraction: Optional[float] = None,
             min_train_size: Optional[int] = None,
             min_val_size: Optional[int] = None) -> Tuple['Dataset', 'Dataset']:
+        if self._val_indices is not None:
+            data_length = len(self)
+            val_indices = list(self._val_indices)
+            train_indices = [
+                i for i in range(data_length) if i not in set(val_indices)
+            ]
+
+            train_dataset = Dataset(
+                tuple(_index_raw_data(self.raw_data, train_indices)),
+                user_id=self.user_id,
+                metadata=self.metadata,
+                train_kwargs=self.train_kwargs,
+                eval_kwargs=self.eval_kwargs)
+            val_dataset = Dataset(
+                tuple(_index_raw_data(self.raw_data, val_indices)),
+                user_id=self.user_id,
+                metadata=self.metadata,
+                train_kwargs=self.train_kwargs,
+                eval_kwargs=self.eval_kwargs)
+            return train_dataset, val_dataset   
+                     
         if fraction is None:
             fraction = 0.8
         if min_train_size is None:

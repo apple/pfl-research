@@ -171,3 +171,53 @@ class TensorBoardCallback(TrainingProcessCallback):
     def on_train_end(self, *, model: ModelType) -> None:
         for writer in self._writers.values():
             writer.close()
+
+
+class PyTorchTensorBoardCallback(TrainingProcessCallback):
+    """
+    Log aggregate metrics from PyTorch training to TensorBoard.
+
+    Install the optional ``tensorboard`` package to use this callback. Only
+    the worker with global rank zero writes events. Metric names include
+    their population so training and validation curves remain distinct.
+
+    :param log_dir:
+        Directory in which to write the event files for this run.
+    :param write_weights:
+        Set to True to record parameter histograms every central iteration,
+        or a positive integer to record them at that interval. By default,
+        only scalar metrics are recorded.
+    """
+
+    def __init__(self, log_dir: str, write_weights: Union[bool, int] = False):
+        if write_weights < 0:
+            raise ValueError('write_weights must be non-negative')
+        self._log_dir = log_dir
+        self._write_weights = write_weights
+        self._writer = None
+
+    def on_train_begin(self, *, model: ModelType) -> Metrics:
+        if get_ops().distributed.global_rank == 0:
+            from torch.utils.tensorboard import SummaryWriter
+            self._writer = SummaryWriter(log_dir=self._log_dir)
+        return Metrics()
+
+    def after_central_iteration(
+            self, aggregate_metrics: Metrics, model: ModelType, *,
+            central_iteration: int) -> Tuple[bool, Metrics]:
+        if self._writer is None:
+            return False, Metrics()
+
+        for name, value in aggregate_metrics.to_simple_dict().items():
+            self._writer.add_scalar(name, value, central_iteration)
+
+        if self._write_weights and central_iteration % self._write_weights == 0:
+            for name, parameter in model.pytorch_model.named_parameters():
+                self._writer.add_histogram(name, parameter.detach(),
+                                           central_iteration)
+        return False, Metrics()
+
+    def on_train_end(self, *, model: ModelType) -> None:
+        if self._writer is not None:
+            self._writer.close()
+            self._writer = None

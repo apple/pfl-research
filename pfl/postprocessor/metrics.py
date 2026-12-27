@@ -1,11 +1,14 @@
 # Copyright © 2023-2024 Apple Inc.
+import csv
 import logging
 import typing
-from typing import List, Tuple
+from pathlib import Path
+from typing import List, Tuple, Union
 
 import numpy as np
 
 from pfl.context import CentralContext, UserContext
+from pfl.internal.ops.selector import get_default_framework_module as get_ops
 from pfl.metrics import Histogram, MetricName, MetricNamePostfix, Metrics, SkipSerialization, get_overall_value
 from pfl.postprocessor.base import Postprocessor
 from pfl.stats import TrainingStatistics
@@ -218,3 +221,57 @@ class SummaryMetrics(Postprocessor):
                 np.average((mids - mean)**2, weights=counts))
 
         return stats, metrics
+
+
+class PerUserMetricsToDisk(Postprocessor):
+    """
+    Write one CSV row per sampled user and serializable metric in simulations.
+
+    Each worker appends to ``user_metrics_<global_rank>.csv`` in the specified
+    directory. Rows include the central iteration, population, user ID, metric
+    name and scalar value. Use a separate directory for each run.
+
+    .. warning::
+
+        These files contain individual user IDs and metrics before aggregation.
+        Use only with simulation data suitable for individual-level logging.
+
+    :param output_dir:
+        Directory for the worker files. Datasets must supply user IDs.
+    """
+
+    def __init__(self, output_dir: Union[str, Path]):
+        self._output_dir = Path(output_dir)
+        self._rows: List[Tuple[str, str, Union[float, int]]] = []
+
+    def postprocess_one_user_metrics(self, *,
+                                     user_context: UserContext) -> Metrics:
+        if user_context.user_id is None:
+            raise ValueError(
+                'PerUserMetricsToDisk requires a user_id for each user')
+        for name, value in user_context.metrics.to_simple_dict().items():
+            self._rows.append((user_context.user_id, name, value))
+        return Metrics()
+
+    def postprocess_server_metrics(self, *, central_context: CentralContext,
+                                   aggregate_metrics: Metrics) -> Metrics:
+        if not self._rows:
+            return Metrics()
+
+        self._output_dir.mkdir(parents=True, exist_ok=True)
+        rank = get_ops().distributed.global_rank
+        path = self._output_dir / f'user_metrics_{rank}.csv'
+        with path.open('a', encoding='utf-8', newline='') as stream:
+            writer = csv.writer(stream)
+            if stream.tell() == 0:
+                writer.writerow([
+                    'central_iteration', 'population', 'user_id', 'metric',
+                    'value'
+                ])
+            for user_id, name, value in self._rows:
+                writer.writerow([
+                    central_context.current_central_iteration,
+                    central_context.population.value, user_id, name, value
+                ])
+        self._rows.clear()
+        return Metrics()

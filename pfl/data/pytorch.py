@@ -1,5 +1,7 @@
 # Copyright © 2023-2024 Apple Inc.
 
+from __future__ import annotations
+
 import itertools
 from typing import Any, Callable, Dict, List, Optional, Tuple, Type, Union
 
@@ -31,13 +33,12 @@ class PyTorchTensorDataset(Dataset):
     """
 
     def __init__(self,
-                 tensors: Union[Tuple[torch.Tensor, ...], Dict[str,
-                                                               torch.Tensor]],
-                 user_id: Optional[str] = None,
-                 metadata: Optional[Dict[str, Any]] = None,
-                 val_indices: Optional[List[int]] = None,
-                 train_kwargs: Optional[Dict[str, Any]] = None,
-                 eval_kwargs: Optional[Dict[str, Any]] = None):
+                 tensors: tuple[torch.Tensor, ...] | dict[str, torch.Tensor],
+                 user_id: str | None = None,
+                 metadata: dict[str, Any] | None = None,
+                 val_indices: list[int] | None = None,
+                 train_kwargs: dict[str, Any] | None = None,
+                 eval_kwargs: dict[str, Any] | None = None):
         self._tensor_keys = None
         if isinstance(tensors, Dict):
             # If the input tensors are from a dictionary
@@ -53,7 +54,7 @@ class PyTorchTensorDataset(Dataset):
                          train_kwargs=train_kwargs,
                          eval_kwargs=eval_kwargs)
 
-    def iter(self, batch_size: Optional[int]):  # noqa: A003
+    def iter(self, batch_size: int | None):  # noqa: A003
         for batch in super().iter(batch_size):
             if self._tensor_keys is not None:
                 # Return a dictionary of input tensors
@@ -119,10 +120,10 @@ class PyTorchDataDataset(AbstractDataset):
 
     def __init__(self,
                  raw_data: torch.utils.data.Dataset,
-                 user_id: Optional[str] = None,
-                 metadata: Optional[Dict[str, Any]] = None,
-                 train_kwargs: Optional[Dict[str, Any]] = None,
-                 eval_kwargs: Optional[Dict[str, Any]] = None,
+                 user_id: str | None = None,
+                 metadata: dict[str, Any] | None = None,
+                 train_kwargs: dict[str, Any] | None = None,
+                 eval_kwargs: dict[str, Any] | None = None,
                  **dataloader_kwargs):
         assert 'batch_size' not in dataloader_kwargs, (
             "Batch size must instead be provided when calling `iter`")
@@ -138,39 +139,38 @@ class PyTorchDataDataset(AbstractDataset):
         return self._raw_data
 
     @property
-    def user_id(self) -> Optional[str]:
+    def user_id(self) -> str | None:
         return self._user_id
 
     @property
-    def metadata(self) -> Dict[str, Any]:
+    def metadata(self) -> dict[str, Any]:
         return self._metadata
 
     @property
-    def train_kwargs(self) -> Dict[str, Any]:
+    def train_kwargs(self) -> dict[str, Any]:
         return self._train_kwargs
 
     @property
-    def eval_kwargs(self) -> Dict[str, Any]:
+    def eval_kwargs(self) -> dict[str, Any]:
         return self._eval_kwargs
 
     def __len__(self):
         return len(self._raw_data)
 
-    def iter(self, batch_size: Optional[int]):  # noqa: A003
+    def iter(self, batch_size: int | None):  # noqa: A003
         return iter(
             torch.utils.data.DataLoader(self._raw_data,
                                         batch_size=batch_size,
                                         **self._dataloader_kwargs))
 
-    def split(
-            self,
-            fraction: Optional[float] = None,
-            min_train_size: Optional[int] = None,
-            min_val_size: Optional[int] = None) -> Tuple['Dataset', 'Dataset']:
+    def split(self,
+              fraction: float | None = None,
+              min_train_size: int | None = None,
+              min_val_size: int | None = None) -> tuple[Dataset, Dataset]:
         raise NotImplementedError("Not implemented for this class, use "
                                   "`pfl.data.Dataset` instead")
 
-    def get_worker_partition(self) -> 'PyTorchDataDataset':
+    def get_worker_partition(self) -> PyTorchDataDataset:
         assert_msg = ("Providing sampler not supported when dataset "
                       "is requested to be sharded.")
         assert 'sampler' not in self._dataloader_kwargs, assert_msg
@@ -236,16 +236,15 @@ class PyTorchFederatedDataset(FederatedDataset):
         ``torch.utils.data.DataLoader``.
     """
 
-    def __init__(
-            self,
-            dataset: 'torch.utils.data.Dataset',
-            user_sampler: Callable[[], Any],
-            dataset_cls: Optional[Type[PyTorchTensorDataset]] = None,
-            dataset_kwargs: Optional[Dict] = None,
-            user_id_to_weight: Optional[Dict[Any, int]] = None,
-            make_user_dataset_fn: Optional[Callable[[Any],
-                                                    AbstractDataset]] = None,
-            **dataloader_kwargs):
+    def __init__(self,
+                 dataset: torch.utils.data.Dataset,
+                 user_sampler: Callable[[], Any],
+                 dataset_cls: type[PyTorchTensorDataset] | None = None,
+                 dataset_kwargs: dict | None = None,
+                 user_id_to_weight: dict[Any, int] | None = None,
+                 make_user_dataset_fn: Callable[[Any], AbstractDataset]
+                 | None = None,
+                 **dataloader_kwargs):
 
         assert (
             'batch_size' not in dataloader_kwargs

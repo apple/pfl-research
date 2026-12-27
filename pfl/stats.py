@@ -1,4 +1,6 @@
 # Copyright © 2023-2024 Apple Inc.
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from typing import Callable, Dict, Generic, Iterable, Iterator, List, Optional, Protocol, Tuple, Type, TypeVar, Union
 
@@ -28,7 +30,7 @@ class TensorLike(Protocol):
         raise NotImplementedError
 
     @property
-    def shape(self) -> Tuple:
+    def shape(self) -> tuple:
         ...
 
 
@@ -91,7 +93,7 @@ class TrainingStatistics(ABC, Generic[Tensor]):
         pass
 
     @abstractmethod
-    def get_weights(self) -> Tuple[Tensor, List[Tensor]]:
+    def get_weights(self) -> tuple[Tensor, list[Tensor]]:
         """
         Get a vector representation of this statistic, with ``dtype=float32``.
         Usually for the purpose of sending it over the wire. The vector
@@ -115,7 +117,7 @@ class TrainingStatistics(ABC, Generic[Tensor]):
 
     @abstractmethod
     def from_weights(self: StatisticsType, metadata: Tensor,
-                     weights: List[Tensor]) -> StatisticsType:
+                     weights: list[Tensor]) -> StatisticsType:
         """
         Create a new statistics of this class from a vector representation.
         The input of this method is the same format as returned by
@@ -267,7 +269,7 @@ class MappedVectorStatistics(WeightedStatistics[Tensor]):
     """
 
     def __init__(self,
-                 name_to_stats: Optional[Dict[str, Tensor]] = None,
+                 name_to_stats: dict[str, Tensor] | None = None,
                  weight: float = 1.0):
         self._data = name_to_stats or {}
         super().__init__(weight)
@@ -332,11 +334,11 @@ class MappedVectorStatistics(WeightedStatistics[Tensor]):
         self.weight = new_weight
         # pylint: enable=access-member-before-definition
 
-    def get_weights(self) -> Tuple[Tensor, List[Tensor]]:
+    def get_weights(self) -> tuple[Tensor, list[Tensor]]:
         return get_ops().to_tensor([self.weight]), list(self.values())
 
     def from_weights(self: MappedVectorStatisticsType, metadata: Tensor,
-                     weights: List[Tensor]) -> MappedVectorStatisticsType:
+                     weights: list[Tensor]) -> MappedVectorStatisticsType:
         assert len(metadata) == 1
         weight_tensor: Tensor = metadata[0]
         weight: float = get_ops().to_numpy(weight_tensor).item()
@@ -346,14 +348,14 @@ class MappedVectorStatistics(WeightedStatistics[Tensor]):
             vector_mapping, weight)
         return stats
 
-    def pop(self, key: str) -> Tuple[Tensor, Tensor]:
+    def pop(self, key: str) -> tuple[Tensor, Tensor]:
         return self._data.pop(key), get_ops().to_tensor(self._weight)
 
     @classmethod
     def from_vector(
-            cls: Type[MappedVectorStatisticsType], vector: Tensor,
-            weight: Union[float, Tensor], names: List[str],
-            shapes: List[Tuple[int, ...]]) -> MappedVectorStatisticsType:
+            cls: type[MappedVectorStatisticsType], vector: Tensor,
+            weight: float | Tensor, names: list[str],
+            shapes: list[tuple[int, ...]]) -> MappedVectorStatisticsType:
         assert isinstance(weight, float)
         vector = get_ops().to_tensor(vector)
         values = get_ops().reshape(vector, shapes)
@@ -379,8 +381,8 @@ class ElementWeightedMappedVectorStatistics(MappedVectorStatistics[Tensor]):
     """
 
     def __init__(self,
-                 name_to_stats: Optional[Dict[str, Tensor]] = None,
-                 weights: Optional[Dict[str, Tensor]] = None):
+                 name_to_stats: dict[str, Tensor] | None = None,
+                 weights: dict[str, Tensor] | None = None):
         self._data = name_to_stats or {}
         self._weights = weights or {}
         if not self._weights:
@@ -390,8 +392,8 @@ class ElementWeightedMappedVectorStatistics(MappedVectorStatistics[Tensor]):
         else:
             self._validate_keys_and_shapes(self._data, self._weights)
 
-    def _validate_keys_and_shapes(self, this: Dict[str, Tensor],
-                                  other: Dict[str, Tensor]) -> None:
+    def _validate_keys_and_shapes(self, this: dict[str, Tensor],
+                                  other: dict[str, Tensor]) -> None:
         """
         Validate if two tensor dictionaries have same keys and matched shapes.
         """
@@ -417,7 +419,7 @@ class ElementWeightedMappedVectorStatistics(MappedVectorStatistics[Tensor]):
         raise NotImplementedError
 
     @property
-    def weights(self) -> Dict[str, Tensor]:
+    def weights(self) -> dict[str, Tensor]:
         return self._weights
 
     @weights.setter
@@ -432,9 +434,9 @@ class ElementWeightedMappedVectorStatistics(MappedVectorStatistics[Tensor]):
         self._weights = value
 
     def __add__(
-        self: 'ElementWeightedMappedVectorStatistics',
-        other: 'ElementWeightedMappedVectorStatistics'
-    ) -> 'ElementWeightedMappedVectorStatistics':
+        self: ElementWeightedMappedVectorStatistics,
+        other: ElementWeightedMappedVectorStatistics
+    ) -> ElementWeightedMappedVectorStatistics:
         """
         Add two ``ElementWeightedMappedVectorStatistics`` by adding their
         individual vectors.
@@ -452,13 +454,13 @@ class ElementWeightedMappedVectorStatistics(MappedVectorStatistics[Tensor]):
         return ElementWeightedMappedVectorStatistics(added_raw_stats,
                                                      weights=added_weight)
 
-    def get_weights(self) -> Tuple[Tensor, List[Tensor]]:
+    def get_weights(self) -> tuple[Tensor, list[Tensor]]:
         weights = get_ops().flatten([self._weights[k] for k in self.keys()])[0]
         return weights, list(self.values())
 
     def from_weights(
-        self, metadata: Tensor, statistics_list: List[Tensor]
-    ) -> 'ElementWeightedMappedVectorStatistics':
+        self, metadata: Tensor, statistics_list: list[Tensor]
+    ) -> ElementWeightedMappedVectorStatistics:
         flattened_weight = metadata
         assert len(flattened_weight.shape) > 0
         weight_values = get_ops().reshape(
@@ -479,15 +481,15 @@ class ElementWeightedMappedVectorStatistics(MappedVectorStatistics[Tensor]):
             self[name] *= new_weight[name] / self.weights[name]
         self.weights = new_weight
 
-    def pop(self, key: str) -> Tuple[Tensor, Tensor]:
+    def pop(self, key: str) -> tuple[Tensor, Tensor]:
         return self._data.pop(key), self._weights.pop(key)
 
     @classmethod
     def from_vector(
-        cls, statistics_vector: Tensor, weights: Union[float, Tensor],
-        names: List[str],
-        shapes: List[Tuple[int,
-                           ...]]) -> 'ElementWeightedMappedVectorStatistics':
+        cls, statistics_vector: Tensor, weights: float | Tensor,
+        names: list[str],
+        shapes: list[tuple[int,
+                           ...]]) -> ElementWeightedMappedVectorStatistics:
         statistics_vector = get_ops().to_tensor(statistics_vector)
         weights = get_ops().to_tensor(weights)
         data_values = get_ops().reshape(statistics_vector, shapes)

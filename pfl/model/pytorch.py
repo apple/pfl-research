@@ -1,4 +1,6 @@
 # Copyright © 2023-2024 Apple Inc.
+from __future__ import annotations
+
 import contextlib
 import logging
 import os
@@ -103,7 +105,7 @@ class PyTorchModel(StatefulModel):
                  local_optimizer_create,
                  central_optimizer,
                  central_learning_rate_scheduler=None,
-                 amp_dtype: Optional[torch.dtype] = None,
+                 amp_dtype: torch.dtype | None = None,
                  grad_scaling: bool = False,
                  model_dtype_same_as_amp: bool = False,
                  use_torch_compile: bool = False):
@@ -117,7 +119,7 @@ class PyTorchModel(StatefulModel):
         self._central_learning_rate_scheduler = central_learning_rate_scheduler
 
         # Calculate this later dynamically in `evaluate`.
-        self._allows_distributed_evaluation: Optional[bool] = None
+        self._allows_distributed_evaluation: bool | None = None
 
         # Set up PyTorch native mix precision training
         self._amp_context, self._grad_scaler = pytorch_ops.setup_amp(
@@ -142,15 +144,15 @@ class PyTorchModel(StatefulModel):
         self._model_diff: MappedVectorStatistics = MappedVectorStatistics()
 
     @property
-    def amp_context(self) -> Optional[torch.amp.autocast]:
+    def amp_context(self) -> torch.amp.autocast | None:
         return self._amp_context
 
     @property
-    def grad_scaler(self) -> Optional[torch.cuda.amp.GradScaler]:
+    def grad_scaler(self) -> torch.cuda.amp.GradScaler | None:
         return self._grad_scaler
 
     @property
-    def allows_distributed_evaluation(self) -> Optional[bool]:
+    def allows_distributed_evaluation(self) -> bool | None:
         return self._allows_distributed_evaluation
 
     @property
@@ -158,12 +160,12 @@ class PyTorchModel(StatefulModel):
         return self._model
 
     @property
-    def variable_map(self) -> Dict[str, torch.Tensor]:
+    def variable_map(self) -> dict[str, torch.Tensor]:
         return self._variable_map
 
     @property
     def central_optimizer_variable_map(
-            self) -> Dict[Tuple[str, str], torch.Tensor]:
+            self) -> dict[tuple[str, str], torch.Tensor]:
         central_optimizer_variable_map = {}
         for k, v in self._central_optimizer.state_dict()['state'].items():
             if not isinstance(v, Dict):
@@ -221,7 +223,7 @@ class PyTorchModel(StatefulModel):
 
     def get_parameters(
         self,
-        placeholders: Optional[MappedVectorStatistics] = None
+        placeholders: MappedVectorStatistics | None = None
     ) -> MappedVectorStatistics:
         if placeholders is None:
             return MappedVectorStatistics({
@@ -342,7 +344,7 @@ class PyTorchModel(StatefulModel):
                  dataset: AbstractDatasetType,
                  name_formatting_fn: Callable[
                      [str], StringMetricName] = lambda n: StringMetricName(n),
-                 eval_params: Optional[NNEvalHyperParams] = None) -> Metrics:
+                 eval_params: NNEvalHyperParams | None = None) -> Metrics:
         # Use mini-batches if local_batch_size is set.
         batch_size = (len(dataset) if eval_params is None
                       or eval_params.local_batch_size is None else
@@ -398,7 +400,7 @@ class PyTorchModel(StatefulModel):
 
     def apply_model_update(
             self, statistics: MappedVectorStatistics
-    ) -> Tuple['PyTorchModel', Metrics]:
+    ) -> tuple[PyTorchModel, Metrics]:
         assert isinstance(statistics, MappedVectorStatistics)
         metrics = Metrics()
 

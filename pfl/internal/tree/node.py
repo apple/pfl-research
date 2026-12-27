@@ -1,5 +1,7 @@
 # Copyright © 2023-2024 Apple Inc.
 
+from __future__ import annotations
+
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -18,11 +20,11 @@ class Node:
     """
 
     def __init__(self,
-                 feature: Optional[int] = None,
-                 threshold: Optional[float] = None,
-                 value: Optional[float] = None,
-                 left_child: 'Optional[Node]' = None,
-                 right_child: 'Optional[Node]' = None):
+                 feature: int | None = None,
+                 threshold: float | None = None,
+                 value: float | None = None,
+                 left_child: Node | None = None,
+                 right_child: Node | None = None):
         self.feature = feature
         self.threshold = threshold
         self.value = value
@@ -127,7 +129,7 @@ class Node:
 
         return text
 
-    def _add_node(self, node: 'Node', is_left: bool):
+    def _add_node(self, node: Node, is_left: bool):
         assert not self.is_leaf(
         ) and self.feature is not None and self.threshold is not None, (
             'Cannot add child node to leaf node '
@@ -150,7 +152,7 @@ class Node:
         self._add_node(Node(value=value), is_left)
 
     def add_branch_node(self, is_left: bool, feature: int,
-                        threshold: float) -> 'Node':
+                        threshold: float) -> Node:
         """
         Add a branch child node to this node.
 
@@ -187,7 +189,7 @@ class Node:
         # either leaf node or incomplete node
         return self.is_leaf()
 
-    def get_leaf_values(self) -> List[float]:
+    def get_leaf_values(self) -> list[float]:
         """
         Return list of values of all leaves in tree.
 
@@ -252,7 +254,7 @@ class Node:
 
         return np.array(predictions)
 
-    def to_serialized_xgboost(self) -> Dict:
+    def to_serialized_xgboost(self) -> dict:
         """
         Emulate xgboost's dump_model() function.
 
@@ -265,14 +267,14 @@ class Node:
 
         return self._add_xgboost_node(0, 0)  # pylint: disable=protected-access
 
-    def _add_xgboost_node(self, node_id: int, depth: int) -> Dict:
+    def _add_xgboost_node(self, node_id: int, depth: int) -> dict:
         """
         Assumes tree is fully trained.
         """
         if self.is_leaf():
             return {'nodeid': node_id, 'leaf': self.value}
 
-        xgboost_node: Dict = {
+        xgboost_node: dict = {
             'nodeid': node_id,
             'depth': depth,
             'split': self.feature,
@@ -293,7 +295,7 @@ class Node:
         return xgboost_node
 
     @staticmethod
-    def from_serialized_xgboost(tree: Dict) -> 'Node':
+    def from_serialized_xgboost(tree: dict) -> Node:
         """
         Extra tree from serialized xgboost format.
         Use depth-first search to process all nodes in tree.
@@ -304,7 +306,7 @@ class Node:
         :return:
             Return root node of tree.
         """
-        current_nodes: List = [(tree, None, True)]
+        current_nodes: list = [(tree, None, True)]
         while len(current_nodes) > 0:
             next_nodes = []
             for (node_dict, parent, is_left) in current_nodes:
@@ -348,7 +350,7 @@ class Node:
 
 
 def process_xgboost_node(
-        node: Dict) -> Tuple[Optional[int], Optional[float], Optional[float]]:
+        node: dict) -> tuple[int | None, float | None, float | None]:
     """
     Process a node in serialized xgboost format.
 

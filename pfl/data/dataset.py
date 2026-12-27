@@ -1,4 +1,6 @@
 # Copyright © 2023-2024 Apple Inc.
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Iterable, List, Optional, Tuple, TypeVar
 
@@ -42,22 +44,22 @@ class AbstractDataset(ABC):
 
     @property
     @abstractmethod
-    def user_id(self) -> Optional[str]:
+    def user_id(self) -> str | None:
         pass
 
     @property
     @abstractmethod
-    def metadata(self) -> Dict[str, Any]:
+    def metadata(self) -> dict[str, Any]:
         pass
 
     @property
     @abstractmethod
-    def train_kwargs(self) -> Dict[str, Any]:
+    def train_kwargs(self) -> dict[str, Any]:
         pass
 
     @property
     @abstractmethod
-    def eval_kwargs(self) -> Dict[str, Any]:
+    def eval_kwargs(self) -> dict[str, Any]:
         pass
 
     @abstractmethod
@@ -65,16 +67,16 @@ class AbstractDataset(ABC):
         pass
 
     @abstractmethod
-    def iter(self, batch_size: Optional[int]) -> Iterable:  # noqa: A003
+    def iter(self, batch_size: int | None) -> Iterable:  # noqa: A003
         pass
 
     @abstractmethod
     def split(
         self,
-        fraction: Optional[float] = None,
-        min_train_size: Optional[int] = None,
-        min_val_size: Optional[int] = None
-    ) -> Tuple['AbstractDataset', 'AbstractDataset']:
+        fraction: float | None = None,
+        min_train_size: int | None = None,
+        min_val_size: int | None = None
+    ) -> tuple[AbstractDataset, AbstractDataset]:
         """
         Split the dataset into two smaller disjoint datasets. Used by
         algorithms that require both a train and val dataset for each user.
@@ -102,7 +104,7 @@ class AbstractDataset(ABC):
         pass
 
     @abstractmethod
-    def get_worker_partition(self) -> 'AbstractDataset':
+    def get_worker_partition(self) -> AbstractDataset:
         """
         Partition the dataset among active workers in multi-worker training and
         return a unique partition for the current worker.
@@ -182,12 +184,12 @@ class Dataset(AbstractDataset):
     """
 
     def __init__(self,
-                 raw_data: Tuple[Any, ...],
-                 user_id: Optional[str] = None,
-                 metadata: Optional[Dict[str, Any]] = None,
-                 train_kwargs: Optional[Dict[str, Any]] = None,
-                 eval_kwargs: Optional[Dict[str, Any]] = None,
-                 val_indices: Optional[List[int]] = None):
+                 raw_data: tuple[Any, ...],
+                 user_id: str | None = None,
+                 metadata: dict[str, Any] | None = None,
+                 train_kwargs: dict[str, Any] | None = None,
+                 eval_kwargs: dict[str, Any] | None = None,
+                 val_indices: list[int] | None = None):
         self._raw_data = raw_data
         self._user_id = user_id
         self._metadata = metadata or {}
@@ -195,26 +197,26 @@ class Dataset(AbstractDataset):
         self._eval_kwargs = eval_kwargs or {}
         self._val_indices = val_indices
         # Cache batch splits because it is time consuming.
-        self._batches: Dict = {}
+        self._batches: dict = {}
 
     @property
-    def raw_data(self) -> Tuple[Any, ...]:
+    def raw_data(self) -> tuple[Any, ...]:
         return self._raw_data
 
     @property
-    def user_id(self) -> Optional[str]:
+    def user_id(self) -> str | None:
         return self._user_id
 
     @property
-    def metadata(self) -> Dict[str, Any]:
+    def metadata(self) -> dict[str, Any]:
         return self._metadata
 
     @property
-    def train_kwargs(self) -> Dict[str, Any]:
+    def train_kwargs(self) -> dict[str, Any]:
         return self._train_kwargs
 
     @property
-    def eval_kwargs(self) -> Dict[str, Any]:
+    def eval_kwargs(self) -> dict[str, Any]:
         return self._eval_kwargs
 
     def __len__(self):
@@ -224,7 +226,7 @@ class Dataset(AbstractDataset):
         """
         return self._first_tensor_length(self.raw_data)
 
-    def iter(self, batch_size: Optional[int]):  # noqa: A003
+    def iter(self, batch_size: int | None):  # noqa: A003
         if batch_size is None:
             yield self.raw_data
             return
@@ -254,11 +256,10 @@ class Dataset(AbstractDataset):
             }
         yield from self._batches[batch_size]
 
-    def split(
-            self,
-            fraction: Optional[float] = None,
-            min_train_size: Optional[int] = None,
-            min_val_size: Optional[int] = None) -> Tuple['Dataset', 'Dataset']:
+    def split(self,
+              fraction: float | None = None,
+              min_train_size: int | None = None,
+              min_val_size: int | None = None) -> tuple[Dataset, Dataset]:
         if fraction is None:
             fraction = 0.8
         if min_train_size is None:
@@ -294,7 +295,7 @@ class Dataset(AbstractDataset):
                               eval_kwargs=self.eval_kwargs)
         return train_dataset, val_dataset
 
-    def get_worker_partition(self) -> 'AbstractDataset':
+    def get_worker_partition(self) -> AbstractDataset:
         partition_range = get_ops().distributed.distribute_range(len(self))
         return Dataset(raw_data=tuple(
             _slice_raw_data(self.raw_data, partition_range)),
@@ -312,10 +313,10 @@ class TabularDataset(Dataset):
     def __init__(self,
                  features: np.ndarray,
                  labels: np.ndarray,
-                 metadata: Optional[Dict[str, Any]] = None,
-                 val_indices: Optional[List[int]] = None,
-                 train_kwargs: Optional[Dict[str, Any]] = None,
-                 eval_kwargs: Optional[Dict[str, Any]] = None):
+                 metadata: dict[str, Any] | None = None,
+                 val_indices: list[int] | None = None,
+                 train_kwargs: dict[str, Any] | None = None,
+                 eval_kwargs: dict[str, Any] | None = None):
         super().__init__((features, labels),
                          metadata=metadata,
                          val_indices=val_indices,
@@ -333,7 +334,7 @@ class TabularDataset(Dataset):
         return self._labels
 
     @property
-    def raw_data(self) -> Tuple[Any, ...]:
+    def raw_data(self) -> tuple[Any, ...]:
         return (self._features, self._labels)
 
 
@@ -355,29 +356,29 @@ class DatasetSplit(AbstractDataset):
         self._val_dataset = val_dataset
 
     @property
-    def user_id(self) -> Optional[str]:
+    def user_id(self) -> str | None:
         return self._train_dataset.user_id
 
     @property
-    def metadata(self) -> Dict[str, Any]:
+    def metadata(self) -> dict[str, Any]:
         return self._train_dataset.metadata
 
     @property
-    def raw_data(self) -> Tuple[Any, ...]:
+    def raw_data(self) -> tuple[Any, ...]:
         """
         The raw data of the train dataset.
         """
         return self._train_dataset.raw_data
 
     @property
-    def train_kwargs(self) -> Dict[str, Any]:
+    def train_kwargs(self) -> dict[str, Any]:
         """
         Additional training arguments of the train dataset.
         """
         return self._train_dataset.train_kwargs
 
     @property
-    def eval_kwargs(self) -> Dict[str, Any]:
+    def eval_kwargs(self) -> dict[str, Any]:
         """
         Additional evaluation arguments of the train dataset.
         """
@@ -386,16 +387,16 @@ class DatasetSplit(AbstractDataset):
     def __len__(self):
         return len(self._train_dataset)
 
-    def iter(self, batch_size: Optional[int]):  # noqa: A003
+    def iter(self, batch_size: int | None):  # noqa: A003
         raise NotImplementedError(
             "Can't iterate DatasetSplit, need to split it first")
 
     def split(
         self,
-        fraction: Optional[float] = None,
-        min_train_size: Optional[int] = None,
-        min_val_size: Optional[int] = None
-    ) -> Tuple['AbstractDataset', 'AbstractDataset']:
+        fraction: float | None = None,
+        min_train_size: int | None = None,
+        min_val_size: int | None = None
+    ) -> tuple[AbstractDataset, AbstractDataset]:
         """
         Split the dataset by returning the train and val ``Dataset`` previously
         specified in the constructor.
@@ -421,7 +422,7 @@ class DatasetSplit(AbstractDataset):
             'min_val_size', min_val_size)
         return self._train_dataset, self._val_dataset
 
-    def get_worker_partition(self) -> 'AbstractDataset':
+    def get_worker_partition(self) -> AbstractDataset:
         partition_range = get_ops().distributed.distribute_range(len(self))
         partitions = [
             Dataset(raw_data=tuple(_slice_raw_data(d.raw_data,

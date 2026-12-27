@@ -3,6 +3,8 @@
 Maintain and compute aggregate SNR metrics.
 """
 
+from __future__ import annotations
+
 import math
 
 import numpy as np
@@ -71,7 +73,7 @@ class SNRMetric(MetricValue):
         return (f'SNR({self.signal_l2_norm}/'
                 f'~sqrt({self.squared_error}))')
 
-    def __add__(self, other: 'SNRMetric') -> 'SNRMetric':
+    def __add__(self, other: SNRMetric) -> SNRMetric:
         return SNRMetric(self.signal_l2_norm + other.signal_l2_norm,
                          self.squared_error + other.squared_error)
 
@@ -103,7 +105,7 @@ class SNRMetric(MetricValue):
         return np.asarray([self._signal_l2_norm, self._squared_error],
                           dtype=np.float32)
 
-    def from_vector(self, vector: np.ndarray) -> 'SNRMetric':
+    def from_vector(self, vector: np.ndarray) -> SNRMetric:
         """
         Create a new metric value of this class from a vector representation.
         """

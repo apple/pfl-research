@@ -1,5 +1,7 @@
 # Copyright © 2023-2024 Apple Inc.
 
+from __future__ import annotations
+
 import itertools
 from collections.abc import Sequence
 from typing import Any, Callable, Dict, List, Optional, Tuple, Type, Union
@@ -39,13 +41,13 @@ class TFTensorDataset(Dataset):
     """
 
     def __init__(self,
-                 features: Union[tf.Tensor, Tuple[tf.Tensor, ...]],
-                 labels: Union[tf.Tensor, Tuple[tf.Tensor, ...]],
-                 user_id: Optional[str] = None,
-                 metadata: Optional[Dict[str, Any]] = None,
-                 val_indices: Optional[List[int]] = None,
-                 train_kwargs: Optional[Dict[str, Any]] = None,
-                 eval_kwargs: Optional[Dict[str, Any]] = None):
+                 features: tf.Tensor | tuple[tf.Tensor, ...],
+                 labels: tf.Tensor | tuple[tf.Tensor, ...],
+                 user_id: str | None = None,
+                 metadata: dict[str, Any] | None = None,
+                 val_indices: list[int] | None = None,
+                 train_kwargs: dict[str, Any] | None = None,
+                 eval_kwargs: dict[str, Any] | None = None):
         super().__init__(raw_data=(features, labels),
                          user_id=user_id,
                          metadata=metadata,
@@ -61,7 +63,7 @@ class TFTensorDataset(Dataset):
     def labels(self):
         return self._raw_data[1]
 
-    def iter(self, batch_size: Optional[int]):  # noqa: A003
+    def iter(self, batch_size: int | None):  # noqa: A003
         # Alternative batch splitting that is faster than the generic
         # implementation in `Dataset`.
         if batch_size is None:
@@ -134,10 +136,10 @@ class TFDataDataset(AbstractDataset):
     def __init__(self,
                  raw_data: tf.data.Dataset,
                  prefetch: int,
-                 user_id: Optional[str] = None,
-                 metadata: Optional[Dict[str, Any]] = None,
-                 train_kwargs: Optional[Dict[str, Any]] = None,
-                 eval_kwargs: Optional[Dict[str, Any]] = None):
+                 user_id: str | None = None,
+                 metadata: dict[str, Any] | None = None,
+                 train_kwargs: dict[str, Any] | None = None,
+                 eval_kwargs: dict[str, Any] | None = None):
         assert prefetch >= 0
         self._raw_data = raw_data
         self._prefetch = prefetch
@@ -145,26 +147,26 @@ class TFDataDataset(AbstractDataset):
         self._metadata = metadata or {}
         self._train_kwargs = train_kwargs or {}
         self._eval_kwargs = eval_kwargs or {}
-        self._length: Optional[int] = None
+        self._length: int | None = None
 
     @property
     def raw_data(self) -> tf.data.Dataset:
         return self._raw_data
 
     @property
-    def user_id(self) -> Optional[str]:
+    def user_id(self) -> str | None:
         return self._user_id
 
     @property
-    def metadata(self) -> Dict[str, Any]:
+    def metadata(self) -> dict[str, Any]:
         return self._metadata
 
     @property
-    def train_kwargs(self) -> Dict[str, Any]:
+    def train_kwargs(self) -> dict[str, Any]:
         return self._train_kwargs
 
     @property
-    def eval_kwargs(self) -> Dict[str, Any]:
+    def eval_kwargs(self) -> dict[str, Any]:
         return self._eval_kwargs
 
     def __len__(self):
@@ -178,7 +180,7 @@ class TFDataDataset(AbstractDataset):
                 "once using `iter` before the dataset length is known.")
         return self._length
 
-    def iter(self, batch_size: Optional[int]):  # noqa: A003
+    def iter(self, batch_size: int | None):  # noqa: A003
         length = 0
         data = self._raw_data.batch(batch_size)
         if self._prefetch > 0:
@@ -190,15 +192,14 @@ class TFDataDataset(AbstractDataset):
         if self._length is None:
             self._length = length
 
-    def split(
-            self,
-            fraction: Optional[float] = None,
-            min_train_size: Optional[int] = None,
-            min_val_size: Optional[int] = None) -> Tuple['Dataset', 'Dataset']:
+    def split(self,
+              fraction: float | None = None,
+              min_train_size: int | None = None,
+              min_val_size: int | None = None) -> tuple[Dataset, Dataset]:
         raise NotImplementedError("Not implemented for this class, use "
                                   "`pfl.data.Dataset` instead")
 
-    def get_worker_partition(self) -> 'TFDataDataset':
+    def get_worker_partition(self) -> TFDataDataset:
         return TFDataDataset(self.raw_data.shard(
             num_shards=get_ops().distributed.world_size,
             index=get_ops().distributed.global_rank),
@@ -285,10 +286,10 @@ class TFFederatedDataset(FederatedDataset):
     def __init__(self,
                  make_dataset_fn: Callable[[tf.data.Dataset], tf.data.Dataset],
                  user_sampler: Callable[[], Any],
-                 user_id_dtype: Optional[tf.DType] = None,
-                 dataset_cls: Optional[Type[TFTensorDataset]] = None,
-                 dataset_kwargs: Optional[Dict] = None,
-                 user_id_to_weight: Optional[Dict[Any, int]] = None):
+                 user_id_dtype: tf.DType | None = None,
+                 dataset_cls: type[TFTensorDataset] | None = None,
+                 dataset_kwargs: dict | None = None,
+                 user_id_to_weight: dict[Any, int] | None = None):
         # pytype: enable=name-error
         super().__init__(make_dataset_fn, user_sampler, user_id_to_weight)
         self._make_tfdata_fn = make_dataset_fn

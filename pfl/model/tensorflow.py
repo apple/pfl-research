@@ -1,5 +1,7 @@
 # Copyright © 2023-2024 Apple Inc.
 
+from __future__ import annotations
+
 import logging
 import os
 import uuid
@@ -74,7 +76,7 @@ class TFModel(StatefulModel):
 
     def __init__(self,
                  model,
-                 metrics: Dict[str, KerasMetricSpec],
+                 metrics: dict[str, KerasMetricSpec],
                  central_optimizer,
                  checkpoint_format_hdf5=False):
         super().__init__()
@@ -118,16 +120,15 @@ class TFModel(StatefulModel):
         return self._model
 
     @property
-    def allows_distributed_evaluation(self) -> Optional[bool]:
+    def allows_distributed_evaluation(self) -> bool | None:
         return self._allows_distributed_evaluation
 
     @property
-    def variable_map(self) -> Dict[str, tf.Variable]:
+    def variable_map(self) -> dict[str, tf.Variable]:
         return self._variable_map
 
     @property
-    def central_optimizer_variable_map(
-            self) -> Optional[Dict[str, tf.Variable]]:
+    def central_optimizer_variable_map(self) -> dict[str, tf.Variable] | None:
         if len(self._get_variables(self._central_optimizer)) == 0:
             return None
         return {
@@ -175,7 +176,7 @@ class TFModel(StatefulModel):
             self._load_central_optimizer(central_optimizer_prefix)
 
     def _get_or_create_central_optimizer_saver(
-            self) -> Optional[tf.train.Checkpoint]:
+            self) -> tf.train.Checkpoint | None:
         """
         Get or create a `tf.train.Checkpoint` for central optimizer states.
         Return `None` for stateless optimizer (e.g. SGD)
@@ -221,7 +222,7 @@ class TFModel(StatefulModel):
 
     def get_parameters(
         self,
-        placeholders: Optional[MappedVectorStatistics] = None
+        placeholders: MappedVectorStatistics | None = None
     ) -> MappedVectorStatistics:
         if placeholders is None:
             parameters = {
@@ -339,7 +340,7 @@ class TFModel(StatefulModel):
     def evaluate(self,
                  dataset: AbstractDatasetType,
                  name_formatting_fn=lambda n: StringMetricName(n),
-                 eval_params: Optional[NNEvalHyperParams] = None) -> Metrics:
+                 eval_params: NNEvalHyperParams | None = None) -> Metrics:
         metrics = Zero
 
         batch_size = (None if eval_params is None else
@@ -377,7 +378,7 @@ class TFModel(StatefulModel):
 
     def apply_model_update(
             self,
-            statistics: MappedVectorStatistics) -> Tuple['TFModel', Metrics]:
+            statistics: MappedVectorStatistics) -> tuple[TFModel, Metrics]:
         assert isinstance(statistics, MappedVectorStatistics)
         metrics = Metrics()
 

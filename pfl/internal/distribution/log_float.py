@@ -3,6 +3,8 @@
 Represent real value by their logarithms in floating-point format.
 """
 
+from __future__ import annotations
+
 import math
 
 
@@ -106,7 +108,7 @@ class LogFloat:
         return LogFloat(-self.sign, self.log_value)
 
     def _perform_addition(self, sign_a: int, log_a: float, sign_b: int,
-                          log_b: float) -> 'LogFloat':
+                          log_b: float) -> LogFloat:
         # Without loss of generality, assume a > b.
         # log(a + b) in terms of log_a and log_b:
         # log(exp(log_a) + exp(log_b))
@@ -155,23 +157,23 @@ class LogFloat:
         sign = sign_a
         return LogFloat(sign, log_value)
 
-    def __add__(self, other: 'LogFloat') -> 'LogFloat':
+    def __add__(self, other: LogFloat) -> LogFloat:
         return self._perform_addition(self.sign, self.log_value, other.sign,
                                       other.log_value)
 
-    def __sub__(self, other: 'LogFloat') -> 'LogFloat':
+    def __sub__(self, other: LogFloat) -> LogFloat:
         return self._perform_addition(self.sign, self.log_value, -other.sign,
                                       other.log_value)
 
-    def __mul__(self, other: 'LogFloat') -> 'LogFloat':
+    def __mul__(self, other: LogFloat) -> LogFloat:
         return LogFloat(self.sign * other.sign,
                         self.log_value + other.log_value)
 
-    def __truediv__(self, other: 'LogFloat') -> 'LogFloat':
+    def __truediv__(self, other: LogFloat) -> LogFloat:
         return LogFloat(self.sign * other.sign,
                         self.log_value - other.log_value)
 
-    def __pow__(self, power: float) -> 'LogFloat':
+    def __pow__(self, power: float) -> LogFloat:
         if power == 0:
             # Return 1, even for 0**0 (by usual definition in computer
             # languages).

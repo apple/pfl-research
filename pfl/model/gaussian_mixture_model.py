@@ -1,5 +1,7 @@
 # Copyright © 2023-2024 Apple Inc.
 
+from __future__ import annotations
+
 import itertools
 import os
 from dataclasses import dataclass
@@ -67,9 +69,9 @@ class GaussianMixtureModel(EvaluatableModel):
     # pytype: disable=missing-parameter
     def __init__(self,
                  num_dimensions: int,
-                 model: Optional[Mixture] = None,
+                 model: Mixture | None = None,
                  *,
-                 cached_model_train_params: Optional[GMMHyperParams] = None):
+                 cached_model_train_params: GMMHyperParams | None = None):
         # pytype: enable=missing-parameter
         """
         Initialise a mixture of Gaussians.
@@ -88,7 +90,7 @@ class GaussianMixtureModel(EvaluatableModel):
         self._cached_model_train_params = cached_model_train_params
 
     @property
-    def allows_distributed_evaluation(self) -> Optional[bool]:
+    def allows_distributed_evaluation(self) -> bool | None:
         # No metrics require postprocessing by each user.
         return True
 
@@ -119,7 +121,7 @@ class GaussianMixtureModel(EvaluatableModel):
         return self._model
 
     @property
-    def components(self) -> List[Tuple[float, Distribution]]:
+    def components(self) -> list[tuple[float, Distribution]]:
         """
         :return:
             The underlying components, as a list of tuples with weights and
@@ -143,7 +145,7 @@ class GaussianMixtureModel(EvaluatableModel):
 
     def _gaussian_statistics_single_point(
             self, old_gaussian: DiagonalGaussian,
-            point: np.ndarray) -> Tuple[LogFloat, MappedVectorStatistics]:
+            point: np.ndarray) -> tuple[LogFloat, MappedVectorStatistics]:
         """
         :return:
             The statistics to train the Gaussian for a single point.
@@ -181,22 +183,22 @@ class GaussianMixtureModel(EvaluatableModel):
     def _mixture_statistics_single_point(
         self, point: np.ndarray, variance_scale: float,
         responsibility_scale: float
-    ) -> Tuple[LogFloat, MappedVectorStatistics]:
+    ) -> tuple[LogFloat, MappedVectorStatistics]:
         """
         :return:
             The statistics to train the mixture of Gaussians for a single point.
         """
 
         def posteriors_statistics(
-        ) -> Generator[Tuple[LogFloat, MappedVectorStatistics], None, None]:
+        ) -> Generator[tuple[LogFloat, MappedVectorStatistics], None, None]:
             for weight, component in self.model.components:
                 component_likelihood, statistics = (
                     self._gaussian_statistics_single_point(component, point))
                 yield (LogFloat.from_value(weight) * component_likelihood,
                        statistics)
 
-        unnormalized_posteriors: List[LogFloat]
-        unweighted_statistics: List[MappedVectorStatistics]
+        unnormalized_posteriors: list[LogFloat]
+        unweighted_statistics: list[MappedVectorStatistics]
         unnormalized_posteriors, unweighted_statistics = zip(
             *posteriors_statistics())
 
@@ -236,7 +238,7 @@ class GaussianMixtureModel(EvaluatableModel):
     def _maximum_likelihood_gaussians(
         self, statistics: MappedVectorStatistics, variance_scale: float,
         responsibility_scale: float, variance_floor: float
-    ) -> Generator[Tuple[float, DiagonalGaussian], None, None]:
+    ) -> Generator[tuple[float, DiagonalGaussian], None, None]:
         """
         Deserialise statistics as produced by _serialise_statistics and train
         with them.
@@ -271,7 +273,7 @@ class GaussianMixtureModel(EvaluatableModel):
 
     def apply_model_update(
         self, statistics: MappedVectorStatistics
-    ) -> Tuple['GaussianMixtureModel', Metrics]:
+    ) -> tuple[GaussianMixtureModel, Metrics]:
         assert self._cached_model_train_params.variance_scale
         variance_floor = (
             self._cached_model_train_params.variance_floor_fraction *
@@ -300,7 +302,7 @@ class GaussianMixtureModel(EvaluatableModel):
     def evaluate(self,
                  dataset: AbstractDatasetType,
                  name_formatting_fn: Callable[[str], StringMetricName],
-                 eval_params: Optional[ModelHyperParams] = None) -> Metrics:
+                 eval_params: ModelHyperParams | None = None) -> Metrics:
         overall_likelihood = LogFloat.from_value(1)
         for datapoint in dataset.raw_data:
             likelihood = self._model.density(datapoint)
@@ -309,7 +311,7 @@ class GaussianMixtureModel(EvaluatableModel):
         metric = Weighted(overall_likelihood.log_value, len(dataset.raw_data))
         return Metrics([(name_formatting_fn('log-likelihood'), metric)])
 
-    def mix_up(self, num_extra_components: int) -> 'GaussianMixtureModel':
+    def mix_up(self, num_extra_components: int) -> GaussianMixtureModel:
         """
         Introduce extra components in a heuristic manner.
 
@@ -345,7 +347,7 @@ class GaussianMixtureModel(EvaluatableModel):
 
         components_to_duplicate, static_components = partition()
 
-        def duplicate_components(components: List[Tuple[float, Distribution]]):
+        def duplicate_components(components: list[tuple[float, Distribution]]):
             for weight, component in components:
                 component_1, component_2 = component.split(offset=.5)
                 yield .5 * weight, component_1

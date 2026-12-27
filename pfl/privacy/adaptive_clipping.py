@@ -1,5 +1,7 @@
 # Copyright © 2023-2024 Apple Inc.
 
+from __future__ import annotations
+
 import math
 from typing import Callable, Tuple, cast
 
@@ -133,11 +135,9 @@ class AdaptiveClippingGaussianMechanism(CentrallyAppliedPrivacyMechanism):
         delta_noise_stddev = self._underlying_mechanism.relative_noise_stddev
         r = delta_noise_stddev / self._clipping_indicator_noise_stddev
         assert r < 1.0, (
-            "Model update stddev: {} >= clipping indicator stddev: {}, which "
+            f"Model update stddev: {self._underlying_mechanism.relative_noise_stddev} >= clipping indicator stddev: {self._clipping_indicator_noise_stddev}, which "
             "results in invalid clipping bound. Please increase the value of "
-            "norm_quantile_noise_stddev.".format(
-                self._underlying_mechanism.relative_noise_stddev,
-                self._clipping_indicator_noise_stddev))
+            "norm_quantile_noise_stddev.")
         return r / math.sqrt(1 - r**2) * get_param_value(
             self._mutable_clipping_bound)
 
@@ -155,7 +155,7 @@ class AdaptiveClippingGaussianMechanism(CentrallyAppliedPrivacyMechanism):
 
     def postprocess_one_user(
             self, *, stats: TrainingStatistics,
-            user_context: UserContext) -> Tuple[TrainingStatistics, Metrics]:
+            user_context: UserContext) -> tuple[TrainingStatistics, Metrics]:
         """
         Postprocess the user local statistics by appending clipping indicator.
         """
@@ -194,7 +194,7 @@ class AdaptiveClippingGaussianMechanism(CentrallyAppliedPrivacyMechanism):
     def postprocess_server(
             self, *, stats: TrainingStatistics,
             central_context: CentralContext,
-            aggregate_metrics: Metrics) -> Tuple[TrainingStatistics, Metrics]:
+            aggregate_metrics: Metrics) -> tuple[TrainingStatistics, Metrics]:
         """
         Postprocess the aggregated statistics by adding Gaussian noise, popping
         clipping indicator and updating central clipping bound.
@@ -230,7 +230,7 @@ class AdaptiveClippingGaussianMechanism(CentrallyAppliedPrivacyMechanism):
     def postprocess_server_live(
             self, *, stats: TrainingStatistics,
             central_context: CentralContext,
-            aggregate_metrics: Metrics) -> Tuple[TrainingStatistics, Metrics]:
+            aggregate_metrics: Metrics) -> tuple[TrainingStatistics, Metrics]:
         """
         Postprocess the aggregated statistics by popping clipping indicator and
         updating central clipping bound.
@@ -256,13 +256,13 @@ class AdaptiveClippingGaussianMechanism(CentrallyAppliedPrivacyMechanism):
 
     @classmethod
     def construct_from_privacy_accountant(
-        cls,
-        accountant: PrivacyAccountant,
-        initial_clipping_bound: float,
-        clipping_indicator_noise_stddev: float,
-        adaptive_clipping_norm_quantile: float,
-        log_space_step_size: float = 0.2
-    ) -> 'AdaptiveClippingGaussianMechanism':
+            cls,
+            accountant: PrivacyAccountant,
+            initial_clipping_bound: float,
+            clipping_indicator_noise_stddev: float,
+            adaptive_clipping_norm_quantile: float,
+            log_space_step_size: float = 0.2
+    ) -> AdaptiveClippingGaussianMechanism:
         """
         Construct an instance of `AdaptiveClippingGaussianMechanism` from a
         privacy accountant.

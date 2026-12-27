@@ -3,6 +3,8 @@
 The Gaussian mechanism for differential privacy.
 '''
 
+from __future__ import annotations
+
 from typing import Optional, Tuple
 
 from pfl.hyperparam import HyperParamClsOrFloat, get_param_value
@@ -64,14 +66,14 @@ class GaussianMechanism(CentrallyApplicablePrivacyMechanism,
                  relative_noise_stddev: float):
         NormClipping.__init__(self, 2., clipping_bound)
         self._relative_noise_stddev = relative_noise_stddev
-        self._privacy_accountant: Optional[PrivacyAccountant] = None
+        self._privacy_accountant: PrivacyAccountant | None = None
 
     @property
     def relative_noise_stddev(self):
         return self._relative_noise_stddev
 
     @property
-    def privacy_accountant(self) -> Optional[PrivacyAccountant]:
+    def privacy_accountant(self) -> PrivacyAccountant | None:
         return self._privacy_accountant
 
     def sensitivity_scaling(self, num_dimensions):
@@ -91,7 +93,7 @@ class GaussianMechanism(CentrallyApplicablePrivacyMechanism,
             statistics: TrainingStatistics,
             cohort_size: int,
             name_formatting_fn=lambda n: StringMetricName(n),
-            seed: Optional[int] = None) -> Tuple[TrainingStatistics, Metrics]:
+            seed: int | None = None) -> tuple[TrainingStatistics, Metrics]:
         noise_stddev = get_noise_stddev(self._clipping_bound,
                                         self._relative_noise_stddev)
         data_with_noise = statistics.apply(get_ops().add_gaussian_noise,
@@ -113,7 +115,7 @@ class GaussianMechanism(CentrallyApplicablePrivacyMechanism,
     @classmethod
     def construct_single_iteration(cls, clipping_bound: HyperParamClsOrFloat,
                                    epsilon: float,
-                                   delta: float) -> 'GaussianMechanism':
+                                   delta: float) -> GaussianMechanism:
         """
         Construct an instance of `GaussianMechanism` from an ε and a δ.
         This is suitable for giving out data once.

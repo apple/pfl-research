@@ -1,4 +1,6 @@
 # Copyright © 2023-2024 Apple Inc.
+from __future__ import annotations
+
 import logging
 import os
 import uuid
@@ -22,7 +24,7 @@ from pfl.stats import MappedVectorStatistics
 logger = logging.getLogger(name=__name__)
 
 
-def _savez(path: str, arrays: Dict[str, mx.array]) -> None:
+def _savez(path: str, arrays: dict[str, mx.array]) -> None:
     """
     Write ``arrays`` to an ``.npz`` file like ``mx.savez(path, **arrays)``,
     but for any number of arrays, where ``mx.savez`` takes at most 1024.
@@ -122,9 +124,9 @@ class MLXModel(StatefulModel):
         self._save_frozen_parameters = save_frozen_parameters
 
         # Calculate this later dynamically in `evaluate`.
-        self._allows_distributed_evaluation: Optional[bool] = None
+        self._allows_distributed_evaluation: bool | None = None
 
-        self._original_values: Dict = {}
+        self._original_values: dict = {}
         self._model_diff: MappedVectorStatistics = MappedVectorStatistics()
 
         # To make the MLX grad function cache unique for each model instance.
@@ -135,7 +137,7 @@ class MLXModel(StatefulModel):
         return self._postfix
 
     @property
-    def allows_distributed_evaluation(self) -> Optional[bool]:
+    def allows_distributed_evaluation(self) -> bool | None:
         return self._allows_distributed_evaluation
 
     @property
@@ -143,14 +145,14 @@ class MLXModel(StatefulModel):
         return self._model
 
     @property
-    def variable_map(self) -> Dict[str, mx.array]:
+    def variable_map(self) -> dict[str, mx.array]:
         # Need to calculate this every time because can't store
         # references. Not updated in-place in MLX.
         return dict(mlx.utils.tree_flatten(self._model.trainable_parameters()))
 
     @property
     def central_optimizer_variable_map(
-            self) -> Optional[Dict[Tuple[str, str], mx.array]]:
+            self) -> dict[tuple[str, str], mx.array] | None:
         flat_state = dict(mlx.utils.tree_flatten(
             self._central_optimizer.state))
         del flat_state['step']
@@ -236,7 +238,7 @@ class MLXModel(StatefulModel):
 
     def get_parameters(
         self,
-        placeholders: Optional[MappedVectorStatistics] = None
+        placeholders: MappedVectorStatistics | None = None
     ) -> MappedVectorStatistics:
         return MappedVectorStatistics({
             k: mx.array(v)
@@ -304,7 +306,7 @@ class MLXModel(StatefulModel):
                  dataset: AbstractDatasetType,
                  name_formatting_fn: Callable[
                      [str], StringMetricName] = lambda n: StringMetricName(n),
-                 eval_params: Optional[NNEvalHyperParams] = None) -> Metrics:
+                 eval_params: NNEvalHyperParams | None = None) -> Metrics:
         # Use mini-batches if local_batch_size is set.
         batch_size = (len(dataset) if eval_params is None
                       or eval_params.local_batch_size is None else
@@ -354,7 +356,7 @@ class MLXModel(StatefulModel):
 
     def apply_model_update(
             self,
-            statistics: MappedVectorStatistics) -> Tuple['MLXModel', Metrics]:
+            statistics: MappedVectorStatistics) -> tuple[MLXModel, Metrics]:
         assert isinstance(statistics, MappedVectorStatistics)
         metrics = Metrics()
 

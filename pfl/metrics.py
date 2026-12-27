@@ -1,5 +1,7 @@
 # Copyright © 2023-2024 Apple Inc.
 
+from __future__ import annotations
+
 import itertools
 import typing
 from abc import ABC, abstractmethod
@@ -76,7 +78,7 @@ class TrainMetricName(MetricName):
         on devices.
     """
     after_training: bool
-    local_partition: Optional[str] = None
+    local_partition: str | None = None
 
     def __str__(self) -> str:
         partition = ('' if self.local_partition is None else
@@ -196,7 +198,7 @@ class MetricValue(ABC):
         pass
 
     @abstractmethod
-    def from_vector(self, vector: np.ndarray) -> 'MetricValue':
+    def from_vector(self, vector: np.ndarray) -> MetricValue:
         """
         Create a new metric value of this class from a vector representation.
 
@@ -309,7 +311,7 @@ class Weighted(MetricValue):
     def __repr__(self):
         return f'({self._weighted_value}/{self._weight})'
 
-    def from_vector(self, vector: np.ndarray) -> 'Weighted':
+    def from_vector(self, vector: np.ndarray) -> Weighted:
         return Weighted(*vector)
 
     def to_vector(self) -> np.ndarray:
@@ -357,7 +359,7 @@ class Summed(MetricValue):
     def __repr__(self):
         return str(self._value)
 
-    def from_vector(self, vector: np.ndarray) -> 'Summed':
+    def from_vector(self, vector: np.ndarray) -> Summed:
         return Summed(*vector)
 
     def to_vector(self) -> np.ndarray:
@@ -376,13 +378,13 @@ class Histogram(MetricValue):
         A list of `N+1` boundaries representing the `N` bins.
     """
 
-    def __init__(self, bin_counts: List[Number], bins: List[Number]):
+    def __init__(self, bin_counts: list[Number], bins: list[Number]):
         self._bin_counts = np.asarray(bin_counts)
         self._bins = np.asarray(bins)
         assert len(self._bin_counts) + 1 == len(self._bins)
 
     @classmethod
-    def from_values_range(cls, values: List[float], num_bins: int,
+    def from_values_range(cls, values: list[float], num_bins: int,
                           min_bound: float, max_bound: float):
         """
         Create histogram from a list of values and equally-spaced
@@ -402,7 +404,7 @@ class Histogram(MetricValue):
             *np.histogram(values, bins=num_bins, range=(min_bound, max_bound)))
 
     @classmethod
-    def from_values_bins(cls, values: List[float], bins: List[float]):
+    def from_values_bins(cls, values: list[float], bins: list[float]):
         """
         Create histogram from a list of values and custom bin edges,
         which don't need to be equally-spaced.
@@ -441,7 +443,7 @@ class Histogram(MetricValue):
     def __repr__(self):
         return f'hist(bin_counts={self._bin_counts}, bins={self._bins})'
 
-    def from_vector(self, vector: np.ndarray) -> 'Histogram':
+    def from_vector(self, vector: np.ndarray) -> Histogram:
         return Histogram(vector, self._bins)
 
     def to_vector(self) -> np.ndarray:
@@ -512,11 +514,12 @@ class Metrics:
         `{metric_name: value}`.
     """
 
-    def __init__(self,
-                 values: Optional[Iterable[Tuple[Union[str, StringMetricName],
-                                                 MetricValueType]]] = None):
+    def __init__(
+        self,
+        values: Iterable[tuple[str | StringMetricName, MetricValueType]]
+        | None = None):
         if values is None:
-            self._hash_to_keyvalue: Dict = {}
+            self._hash_to_keyvalue: dict = {}
         else:
             self._hash_to_keyvalue = {
                 hash(metric_name):
@@ -525,8 +528,7 @@ class Metrics:
             }
 
     @classmethod
-    def from_dict(cls, dic: Dict[Union[str, StringMetricName],
-                                 MetricValueType]):
+    def from_dict(cls, dic: dict[str | StringMetricName, MetricValueType]):
         return cls(list(dic.items()))
 
     def __len__(self) -> int:
@@ -535,15 +537,14 @@ class Metrics:
     def __iter__(self):
         return iter(self._hash_to_keyvalue.values())
 
-    def __contains__(self, metric_name: Union[str, StringMetricName]) -> bool:
+    def __contains__(self, metric_name: str | StringMetricName) -> bool:
         return hash(metric_name) in self._hash_to_keyvalue
 
-    def __getitem__(
-            self, metric_name: Union[str,
-                                     StringMetricName]) -> MetricValueType:
+    def __getitem__(self,
+                    metric_name: str | StringMetricName) -> MetricValueType:
         return self._hash_to_keyvalue[hash(metric_name)][1]
 
-    def __setitem__(self, metric_name: Union[str, StringMetricName],
+    def __setitem__(self, metric_name: str | StringMetricName,
                     value: MetricValueType):
         name_hash = hash(metric_name)
         assert name_hash not in self._hash_to_keyvalue
@@ -557,7 +558,7 @@ class Metrics:
         return '{' + ", ".join(
             [f'{k}: {v}' for k, v in self._hash_to_keyvalue.values()]) + '}'
 
-    def __add__(self, other) -> 'Metrics':
+    def __add__(self, other) -> Metrics:
         if isinstance(other, MetricsZero):
             return self
         if set(self._hash_to_keyvalue) != set(other._hash_to_keyvalue):
@@ -566,7 +567,7 @@ class Metrics:
         return Metrics([(name, self[name] + other[name])
                         for name, _ in self._hash_to_keyvalue.values()])
 
-    def __or__(self, other) -> 'Metrics':
+    def __or__(self, other) -> Metrics:
         overlap = set(self._hash_to_keyvalue) & set(other._hash_to_keyvalue)
         if overlap != set():
             raise ValueError(
@@ -577,10 +578,9 @@ class Metrics:
 
         return Metrics(itertools.chain(self, other))
 
-    def to_simple_dict(
-            self,
-            force_serialize_all_metrics: bool = False,
-            to_lowercase: bool = False) -> Dict[str, Union[float, int]]:
+    def to_simple_dict(self,
+                       force_serialize_all_metrics: bool = False,
+                       to_lowercase: bool = False) -> dict[str, float | int]:
         """
         Returns a python dictionary of name-value pairs of metrics and their
         values, e.g. {'Loss': 0.12, 'Accuracy': 0.45}. All metric names are
@@ -617,7 +617,7 @@ class Metrics:
             convert(*value) for value in self._hash_to_keyvalue.values()
             if convert(*value))
 
-    def to_vectors(self) -> List[np.ndarray]:
+    def to_vectors(self) -> list[np.ndarray]:
         """
         Get a list of vector representations of the metric values in this
         object.
@@ -638,7 +638,7 @@ class Metrics:
                                     for name, value in self])
         ]
 
-    def from_vectors(self, vectors: List[np.ndarray]) -> 'Metrics':
+    def from_vectors(self, vectors: list[np.ndarray]) -> Metrics:
 
         def values():
             self_sorted = sorted([(str(name), name, value)

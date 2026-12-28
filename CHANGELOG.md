@@ -21,6 +21,9 @@
 
 ### Bug fixes
 
+* Privacy accountant initialization finds the noise parameter with safeguarded
+  interpolation instead of midpoint bisection, so interactive runs spend less
+  time in `PLDPrivacyAccountant` and the other accountants.
 * `MLXModel.save` no longer fails for a model with more than 1024 arrays,
   which `mx.savez` cannot take as keyword arguments.
 * `MLXModel.load` restores the central optimizer's state and step. The state

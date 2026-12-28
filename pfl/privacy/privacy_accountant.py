@@ -442,23 +442,60 @@ class RDPPrivacyAccountant(PrivacyAccountant):
         return rdp_accountant
 
 
+_INTERPOLATION_MARGIN = 1e-6
+_MAX_SEARCH_ITERATIONS = 200
+
+
+def _interpolate_guess(left_x: float, left_val: float, right_x: float,
+                       right_val: float, target_value: float) -> float:
+    """
+    Choose the next sample with safeguarded inverse interpolation.
+
+    Privacy accountant curves are close to linear after a log transform, so
+    interpolate in log space when the values are positive. Fall back to the
+    midpoint when interpolation does not land strictly inside the bracket.
+    """
+    span = right_x - left_x
+    midpoint = left_x + span / 2
+    fraction = None
+    if (left_val > 0 and right_val > 0 and target_value > 0
+            and left_val != right_val):
+        log_left = math.log(left_val)
+        log_right = math.log(right_val)
+        log_target = math.log(target_value)
+        if log_left != log_right:
+            fraction = (log_target - log_left) / (log_right - log_left)
+    if fraction is None and right_val != left_val:
+        fraction = (target_value - left_val) / (right_val - left_val)
+    if fraction is None or fraction <= 0 or fraction >= 1:
+        return midpoint
+    # Keep a newly interpolated sample from landing on an endpoint.
+    fraction = min(max(fraction, _INTERPOLATION_MARGIN),
+                   1 - _INTERPOLATION_MARGIN)
+    return left_x + fraction * span
+
+
 def binary_search_function(func: Callable,
                            func_monotonically_increasing: bool,
                            target_value: float,
                            min_bound: float,
                            max_bound: float,
-                           func_guess: Callable = lambda min_bound, max_bound:
-                           (min_bound + max_bound) / 2,
+                           func_guess: Optional[Callable] = None,
                            rtol: float = 0.1,
                            confidence_threshold: float = 1.1):
     """
-    Function to perform a binary search to find the value of some input to a
-    function such that some target output value is reached.
+    Find the input whose function value matches ``target_value``.
+
+    The search starts with the midpoint of the current bounds. Once both sides
+    of the target have been evaluated, later samples use safeguarded inverse
+    interpolation, which is the same idea as Brent's method and converges in
+    fewer expensive accountant evaluations than midpoint bisection.
+
     :param func:
-        Function on which binary search will be performed.
+        Function on which the search will be performed.
     :param func_monotonically_increasing:
         Boolean indicating function's output increases monotonically with input
-        variable being varied during binary search.
+        variable being varied during the search.
     :param target_value:
         Target output value of function for which corresponding input value
         is being searched.
@@ -467,45 +504,72 @@ def binary_search_function(func: Callable,
     :param max_bound:
         Maximum value of input parameter for search.
     :param func_guess:
-        Function mapping from min_bound, max_bound to a value for the input
-        parameter being searched for the next iteration of the binary search.
-        Typically, the mapping is to the midpoint, (min_bound + max_bound) / 2
+        Optional function mapping from min_bound, max_bound to a value for the
+        input parameter being searched. When omitted, the search uses midpoint
+        bisection until the target is bracketed and interpolation afterwards.
     :param rtol:
         Relative tolerance in error allowed between target value and output of
-        function during binary search in order to converge to solution.
+        function during the search in order to converge to solution.
     :param confidence_threshold:
-        Minimum difference in min_bound and max_bound to consider during binary
-        search. Binary search will end if the difference between min_bound and
+        Minimum difference in min_bound and max_bound to consider during the
+        search. The search will end if the difference between min_bound and
         max_bound is less than this value.
     """
     assert min_bound < max_bound, (
         f'Invalid search space for binary search with min_bound = {min_bound},'
-        'max_bound = {max_bound}')
+        f'max_bound = {max_bound}')
     assert rtol < 1, f'Invalid value for rtol: {rtol}'
+    assert target_value != 0, 'target_value must be non-zero'
 
-    # TODO include feature to double max bound or half min bound if guess
-    # max_bound - min_bound > confidence_threshold but has not converged.
-    val = target_value * 3
-    guess = func_guess(min_bound, max_bound)
-    while abs(val - target_value) / target_value > rtol and (
-            max_bound - min_bound > confidence_threshold):
-        guess = func_guess(min_bound, max_bound)
-        val = func(guess)
+    cache = {}
 
-        if val == target_value:
+    def evaluate(x: float) -> float:
+        if x not in cache:
+            cache[x] = func(x)
+        return cache[x]
+
+    left_x = min_bound
+    right_x = max_bound
+    left_val = None
+    right_val = None
+    guess = ((left_x + right_x) /
+             2 if func_guess is None else func_guess(left_x, right_x))
+
+    for _ in range(_MAX_SEARCH_ITERATIONS):
+        val = evaluate(guess)
+        if abs(val -
+               target_value) / target_value <= rtol or val == target_value:
             break
+        if right_x - left_x <= confidence_threshold:
+            break
+
         if val < target_value:
             if func_monotonically_increasing:
-                min_bound = guess
+                left_x, left_val = guess, val
             else:
-                max_bound = guess
+                right_x, right_val = guess, val
         else:
             if func_monotonically_increasing:
-                max_bound = guess
+                right_x, right_val = guess, val
             else:
-                min_bound = guess
+                left_x, left_val = guess, val
 
-    val = func(guess)
+        if func_guess is not None:
+            next_guess = func_guess(left_x, right_x)
+        elif left_val is not None and right_val is not None:
+            next_guess = _interpolate_guess(left_x, left_val, right_x,
+                                            right_val, target_value)
+        else:
+            next_guess = (left_x + right_x) / 2
+
+        if (next_guess <= left_x or next_guess >= right_x
+                or next_guess == guess or next_guess in cache):
+            next_guess = (left_x + right_x) / 2
+        if next_guess == guess or next_guess in cache:
+            break
+        guess = next_guess
+
+    val = evaluate(guess)
     assert abs(val - target_value) / target_value <= rtol, (
         'Binary search did not converge')
 

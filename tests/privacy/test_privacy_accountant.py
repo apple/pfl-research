@@ -3,6 +3,7 @@
 Test privacy accountants for DP in privacy_accountant.py.
 '''
 
+import math
 from unittest.mock import patch
 
 import numpy as np
@@ -13,6 +14,7 @@ from dp_accounting.rdp import rdp_privacy_accountant
 from prv_accountant import LaplaceMechanism, PoissonSubsampledGaussianMechanism, PRVAccountant
 
 from pfl.privacy import PLDPrivacyAccountant, PRVPrivacyAccountant, RDPPrivacyAccountant
+from pfl.privacy.privacy_accountant import binary_search_function
 
 
 @pytest.fixture()
@@ -173,3 +175,50 @@ class TestPrivacyAccountants:
             noise_parameter=noise_parameter,
             noise_scale=noise_scale,
         )
+
+
+class TestBinarySearchFunction:
+
+    def test_decreasing_exponential_curve(self):
+        calls = {'count': 0}
+
+        def privacy_curve(noise):
+            calls['count'] += 1
+            return math.exp(-12 * noise)
+
+        target = 1e-5
+        noise = binary_search_function(func=privacy_curve,
+                                       func_monotonically_increasing=False,
+                                       target_value=target,
+                                       min_bound=0.0,
+                                       max_bound=100.0,
+                                       rtol=0.001,
+                                       confidence_threshold=1e-8)
+
+        search_calls = calls['count']
+        np.testing.assert_allclose(privacy_curve(noise), target, rtol=0.001)
+        # Midpoint bisection needs about 20 evaluations on this bracket.
+        # Interpolation should finish with fewer expensive samples.
+        assert search_calls < 16
+
+    def test_increasing_curve(self):
+        noise = binary_search_function(func=lambda epsilon: epsilon**2,
+                                       func_monotonically_increasing=True,
+                                       target_value=4.0,
+                                       min_bound=0.0,
+                                       max_bound=10.0,
+                                       rtol=0.001,
+                                       confidence_threshold=1e-8)
+        np.testing.assert_allclose(noise, 2.0, rtol=0.001)
+
+    def test_custom_guess_keeps_midpoint_search(self):
+        noise = binary_search_function(func=lambda x: 10 - x,
+                                       func_monotonically_increasing=False,
+                                       target_value=3.0,
+                                       min_bound=0.0,
+                                       max_bound=10.0,
+                                       func_guess=lambda min_bound, max_bound:
+                                       (min_bound + max_bound) / 2,
+                                       rtol=0.001,
+                                       confidence_threshold=1e-8)
+        np.testing.assert_allclose(noise, 7.0, rtol=0.001)

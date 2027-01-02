@@ -227,6 +227,21 @@ class TestCentralEvaluationWithEMACallback:
             assert get_overall_value(returned_metrics[StringMetricName(
                 'central metric EMA number of data points')]) == 10
 
+    def test_on_train_begin(self, central_dataset, mock_model):
+        mock_model.allows_distributed_evaluation = True
+        ema = CentralExponentialMovingAverage(mock_model, 0.9)
+        mock_model_params = MagicMock(spec=ModelHyperParams,
+                                      local_batch_size=1)
+        cb = CentralEvaluationWithEMACallback(central_dataset, ema,
+                                              mock_model_params, 2)
+        returned_metrics = cb.on_train_begin(model=mock_model)
+
+        assert len(returned_metrics) == 2
+        assert get_overall_value(
+            returned_metrics[StringMetricName('Central val EMA | loss')]) == 1
+        assert get_overall_value(returned_metrics[StringMetricName(
+            'Central val EMA | number of data points')]) == 10
+
     def test_after_central_iteration_skip(self, central_dataset, metrics,
                                           mock_model):
         ema = CentralExponentialMovingAverage(mock_model, 0.9)

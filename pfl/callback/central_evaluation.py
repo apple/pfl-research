@@ -166,20 +166,19 @@ class CentralEvaluationWithEMACallback(CentralEvaluationCallback[StatefulModel]
         self._ema = ema
         self._model_eval_params = model_eval_params
 
-    def _eval_ema(self, aggregate_metrics, model, central_iteration):
+    def _eval_ema(self, model):
         # backup the current model variables
         model_state = model.get_parameters()
         # assign the EMA variables to the model for evaluation
         self._ema.assign()
-        _, metrics = super().after_central_iteration(
-            aggregate_metrics, model, central_iteration=central_iteration)
+        _, metrics = self._eval(model)
         # restore the model variables for next round of training
         model.set_parameters(model_state)
         return False, metrics
 
     def on_train_begin(self, *, model: ModelType) -> Metrics:
         # On first central iteration, evaluation should be done before training
-        return self._eval_ema(Metrics(), model, 0)[1]
+        return self._eval_ema(model)[1]
 
     def after_central_iteration(
             self, aggregate_metrics: Metrics, model: StatefulModel, *,
@@ -191,4 +190,4 @@ class CentralEvaluationWithEMACallback(CentralEvaluationCallback[StatefulModel]
                 or central_iteration % self._frequency != 0):
             return False, Metrics()
 
-        return self._eval_ema(aggregate_metrics, model, central_iteration)
+        return self._eval_ema(model)
